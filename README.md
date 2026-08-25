@@ -250,7 +250,7 @@ The objective was to build a reporting system that was:
                                            ▲
                                            │
                                   ③ CAD_Raw_Data
-                                  評価CV / SDK CV
+                                Evaluated CV / SDK CV
                                            │
                                            ▼
                                     Validation / QA
@@ -264,6 +264,8 @@ The objective was to build a reporting system that was:
                                            ▼
                               Standardized Client Report
 ```
+
+![Overall_Architecture](screenshots/01_Overall_Architecture.png)
 
 `_Master Data` supplies centralized Media / Campaign / Ad Group mapping and standardization across the processing layers.
 
@@ -288,6 +290,8 @@ become the historical reference datasets in:
 ```
 
 for the next reporting cycle.
+
+![Data_Lifecycle](screenshots/02_Data_Lifecycle.png)
 
 Therefore:
 
@@ -353,6 +357,8 @@ Next Reporting Cycle
 ① Previous Adjust Data
 ```
 
+![Layer_1](screenshots/03_Layer_1.png)
+
 The Previous Adjust Data folder contains the validated monthly datasets generated during the preceding reporting cycle.
 
 These files serve as the historical reference for the next refresh.
@@ -386,6 +392,8 @@ Reporting specialists run an internal Python process that retrieves the latest A
 
 The resulting output is stored in the `② Current Adjust Data` folder.
 
+![Layer_2](screenshots/03_Layer_2.png)
+
 The data contains dimensions such as:
 
 - Install Date
@@ -404,7 +412,7 @@ Revenue Total
 Cohort Size
 ```
 
-`Evaluated Conversions (評価CV)` and `SDK Conversions (SDK CV)` do **not** come from this Adjust dataset in this workflow; they come from `③ CAD_Raw_Data`.
+`Evaluated Conversions` and `SDK Conversions (SDK CV)` do **not** come from this Adjust dataset in this workflow; they come from `③ CAD_Raw_Data`.
 
 The latest Adjust extraction represents the newest available source state.
 
@@ -415,6 +423,8 @@ For Meta, X, and UAC, the latest data must first pass historical-data validation
 ---
 
 # Layer 3 — Missing Data Detection
+
+![Layer_3](screenshots/04_Layer_3_missingcheck.png)
 
 Certain historical Adjust records for Meta, X, and UAC can lose Campaign / Ad Group detail after the source retention window.
 
@@ -480,6 +490,8 @@ Historical Reference   ② Current Adjust Data
             Missing Flag
 ```
 
+![Layer_3_missing_flag](screenshots/04_Layer_3_missing_flag.png)
+
 If the latest Adjust history becomes incomplete, the workflow preserves the previous valid record instead of overwriting it.
 
 `③ CAD_Raw_Data` is not used in this historical missing-data comparison.
@@ -524,38 +536,7 @@ This prevents historical reports from degrading simply because upstream attribut
 
 ## Why Historical Preservation Matters
 
-Without this mechanism:
-
-```text
-Initial Historical Report
-Campaign / Ad Group available
-            ↓
-90+ Days Later
-            ↓
-Source dimension becomes Unknown
-            ↓
-Latest data replaces historical data
-            ↓
-Previously valid detail disappears
-            ↓
-Revenue / Retention reporting becomes incomplete
-```
-
-With the framework:
-
-```text
-Previously Validated Data
-            ↓
-Stored as historical reference
-            ↓
-Latest source becomes incomplete
-            ↓
-Missing Data Detection
-            ↓
-Previous valid record retained
-            ↓
-Historical reporting remains stable
-```
+Without this control, newer Adjust extracts could replace previously valid Campaign / Ad Group detail with `Unknown`. The framework instead retains the latest valid historical record, keeping downstream reporting stable.
 
 ---
 
@@ -574,6 +555,10 @@ Master Data
     ↓
 Standardized Reporting Dimensions
 ```
+
+![Layer_4](screenshots/05_Layer_4.png)
+
+![Layer_4_master_table](screenshots/05_Layer_4_master_table.png)
 
 The master controls:
 
@@ -622,6 +607,12 @@ Missing Data Flags
         ↓
 ④ Processed Adjust Data
 ```
+
+![Layer_4](screenshots/06_Layer_5.png)
+
+![Processed_Adjust_Data_1](screenshots/06_Layer_5_Processed_Adjust_Data_1.png)
+
+![Processed_Adjust_Data_2](screenshots/06_Layer_5_Processed_Adjust_Data_2.png)
 
 Media are separated based on whether they are affected by the historical-data issue.
 
@@ -697,281 +688,179 @@ Install Cohort
       └── Later Revenue
 ```
 
-Each monthly Revenue workbook contains a combination of:
+![Revenue_Processing](screenshots/07_Layer_6_Revenue_Processing.png)
 
-- Power Query
+Each monthly Revenue workbook is designed as both a **processing layer and an operational control layer**.
+
+It contains:
+
+- Power Query transformations
 - Processed Adjust data
-- Master mappings
-- Formulas
+- Master-data mappings
+- Dynamic array formulas
 - Pivot Tables
-- Validation logic
-- Check sheets
-
-Because of the data volume, each month is maintained as a separate processing workbook.
-
-When a new reporting month is required:
-
-```text
-Existing Monthly Template
-
-↓
-
-Duplicate Workbook
-
-↓
-
-Update Month Filter
-
-↓
-
-Refresh Power Query
-
-↓
-
-Refresh Pivot Tables
-
-↓
-
-Run Validation
-```
+- Master-data gap detection
+- Duplicate checks
+- CAD reconciliation
+- Validation formulas
+- Conditional formatting
+- VBA-based refresh controls
+- Operational check sheets
 
 ---
 
-# Layer 7 — Retention Processing
+## Master Data Gap Detection
 
-The `⑥ Retention Data` layer supports post-install retention and cohort reporting.
-
-Adjust supplies the cohort measures:
+The workbook automatically checks whether newly appearing Campaign or Ad Group values from the source data are missing from `_Master Data/MASTER_Table.xlsx`.
 
 ```text
-Retained Users
-Cohort Size
-```
-
-which are evaluated across `Days after Install`.
-
-For example:
-
-```text
-Retention Rate
-=
-Retained Users
-/
-Cohort Size
-```
-
-The workflow also incorporates conversion measures from CAD:
-
-```text
-Evaluated Conversions (評価CV)
-SDK Conversions (SDK CV)
-```
-
-The source split is therefore:
-
-```text
-④ Processed Adjust Data
-├── Retained Users
-└── Cohort Size
-
-③ CAD_Raw_Data
-├── Evaluated Conversions (評価CV)
-└── SDK Conversions (SDK CV)
-
-           ↓
-
-⑥ Retention Data
-```
-
-This keeps the Adjust-based cohort measures and CAD-based conversion measures clearly separated while combining them where required for reporting and validation.
-
-Like the Revenue layer, each monthly Retention workbook contains:
-
-- Power Query
-- Source data
-- Master mappings
-- Calculation logic
-- Pivot Tables
-- Validation sheets
-
----
-
-# Layer 8 — CAD Reference Data
-
-The `③ CAD_Raw_Data` folder contains data taken from the internal CAD dashboard.
-
-The operational process is:
-
-```text
-Internal CAD Dashboard UI
-
-↓
-
-Copy Displayed Data
-
-↓
-
-Paste into ③ CAD_Raw_Data
-
-↓
-
-Use in Retention Processing and QA
-```
-
-CAD has two roles in this framework.
-
-## 1. Source of Conversion Metrics
-
-CAD supplies:
-
-```text
-Evaluated Conversions (評価CV)
-SDK Conversions (SDK CV)
-```
-
-These metrics are separate from the four Adjust measures and are not part of the historical Meta / X / UAC fallback comparison.
-
-## 2. Validation / Reconciliation Source
-
-CAD values are also used as control totals for checking whether Pivot Table results and reporting outputs are reasonably aligned with the internal dashboard.
-
-```text
-Reporting / Pivot Output
-          │
-          │ Compare
-          ▼
-③ CAD_Raw_Data
-```
-
-This gives reporting specialists a second reference point before finalizing the reporting input.
-
----
-
-# Layer 9 — Data Reconciliation
-
-The reconciliation process compares reporting output against CAD values where comparison is meaningful.
-
-```text
-Processed Reporting Data
+Current Source Data
         │
         ▼
-Pivot Totals
+Campaign / Ad Group Values
         │
         │ Compare
         ▼
-③ CAD_Raw_Data
+MASTER_Table.xlsx
+        │
+   ┌────┴────┐
+   │         │
+Found      Missing
+   │         │
+   ▼         ▼
+  OK      Display Missing Values
+             │
+             ▼
+      Specialist Copy / Paste
+             │
+             ▼
+       Update Master Data
 ```
 
-Not every media platform can be expected to reconcile perfectly because Adjust and CAD can have different historical windows and source behavior.
+![Master_Data_Gap_Detection](screenshots/07_Layer_6_Master_Data_Gap_Detection.png)
 
-For Meta, X, and UAC in particular, older Adjust history may be preserved through the previous-data fallback mechanism.
+Instead of requiring specialists to manually inspect the source data repeatedly, the workbook surfaces only the unmapped Campaign / Ad Group values that require action.
 
-Therefore, validation focuses on identifying:
+The specialist can then add the missing values directly to the master table and refresh the workbook.
 
-- Unexpected differences
-- Abnormal decreases
-- Missing data
-- Incorrect mappings
-- Stale Pivot Tables
-- Processing errors
-
-rather than blindly requiring every value to match.
-
-The historical missing-data decision itself is still based only on previous-versus-current Adjust data.
+This converts master-data maintenance from a manual search process into an **exception-based workflow**.
 
 ---
 
-# Historical Consistency Validation
+## Dynamic Formula Expansion
 
-Historical preservation introduces another important validation rule.
+Because the number of records changes after each data refresh, validation formulas were designed to expand automatically with the refreshed dataset.
 
-If the latest source loses historical information:
-
-```text
-Previous Valid Historical Value
-              ↓
-Latest Source Becomes Incomplete
-              ↓
-Previous Value Retained
-```
-
-Therefore, historical values should not unexpectedly decrease simply because upstream detail has disappeared.
-
-The validation process checks whether values remain consistent with previously validated history or change in an explainable direction.
-
-This helps distinguish between:
+Array formulas and dynamic range logic are used throughout the workbook so specialists do not need to manually copy formulas after every refresh.
 
 ```text
-Legitimate Data Update
-        vs
-Historical Data Loss
-        vs
-Processing Error
+Power Query Refresh
+        │
+        ▼
+Row Count Changes
+        │
+        ▼
+Dynamic Formula Range
+        │
+        ▼
+Formulas Automatically Extend
+        │
+        ▼
+Validation Remains Complete
 ```
+
+Date ranges are also generated dynamically.
+
+![Dynamic_Formula_Expansion](screenshots/07_Layer_6_Dynamic_Formula_Expansion.png)
+
+For example, the starting date is derived from the minimum date available in the refreshed Adjust data, and subsequent dates are generated automatically from that value.
+
+```text
+MIN(Adjust Date)
+        │
+        ▼
+Dynamic Start Date
+        │
+        ▼
+Sequential Date Range
+        │
+        ▼
+Reporting / Validation Logic
+```
+
+This reduces the risk of formulas or validation ranges covering only part of a newly refreshed dataset.
 
 ---
 
-# Layer 10 — Operational QA Controls
+## Duplicate Detection
 
-The framework contains multiple validation mechanisms because data correctness depends not only on transformation logic but also on how the workbook is operated.
-
-A typical QA flow is:
+The workbook includes dedicated duplicate checks to detect unexpected duplicate records after transformation or refresh.
 
 ```text
-Refresh Power Query
-        ↓
-Refresh Pivot Tables
-        ↓
-Validate CAD Reference Data
-        ↓
-Check Master Data
-        ↓
-Check Month / Filter
-        ↓
-Check Duplicates
-        ↓
-Review Status Indicators
-        ↓
-Report Ready
+Processed Data
+      │
+      ▼
+Duplicate Check
+      │
+  ┌───┴───┐
+  │       │
+None    Found
+  │       │
+  ▼       ▼
+ OK     Review
 ```
+
+![Duplicate_Detection](screenshots/07_Layer_6_Duplicate_Detection.png)
+
+Duplicate validation is integrated into the workbook rather than being performed as a separate manual task.
 
 ---
 
-## Pivot Table Refresh Control
+## Automated Query and Pivot Refresh
 
-The reporting workbooks contain multiple Pivot Tables used for reconciliation.
+Revenue workbooks contain multiple Power Query outputs and Pivot Tables used for processing and validation.
 
-This creates an operational risk:
+Refreshing these components individually creates the risk that a specialist refreshes the source data but forgets to refresh one or more validation Pivot Tables.
 
-```text
-Source Data Refreshed
-        ↓
-One Pivot Table Not Refreshed
-        ↓
-Validation Uses Stale Data
-        ↓
-Incorrect QA Result
-```
-
-To reduce this risk, a VBA control was added to refresh all relevant Pivot Tables together.
+To reduce this operational risk, a VBA button was added to orchestrate the refresh process.
 
 ```text
-Refresh All Pivots
-        ↓
-All Validation Pivots Updated
-        ↓
-QA Uses Latest Data
+Specialist
+    │
+    ▼
+VBA Refresh Button
+    │
+    ├──► Refresh Power Query
+    │
+    └──► Refresh Pivot Tables
+              │
+              ▼
+       Validation Updated
 ```
 
-This reduced dependency on specialists remembering to refresh each Pivot Table individually.
+![VBA_Refresh](screenshots/07_Layer_6_VBA_Refresh.png)
+
+This provides a single operational refresh action and reduces the possibility of validation being performed against stale Pivot Table results.
 
 ---
 
-## Visual QA with Conditional Formatting
+## Integrated Validation Control Panel
 
-Validation sheets use visual status indicators and conditional formatting to make data-quality problems immediately visible.
+The workbook contains a dedicated check area that summarizes whether key processing steps have been completed successfully.
 
-For example:
+Controls include checks for:
+
+```text
+CAD Data
+Adjust Data
+Master Data Updates
+Reporting Month / Date
+Pivot Refresh
+Duplicate Records
+Revenue Validation
+```
+
+Status indicators such as:
 
 ```text
 RAW_OK
@@ -980,48 +869,189 @@ TRUE
 FALSE
 ```
 
-can be visually represented as:
+together with conditional formatting make exceptions immediately visible to the specialist.
 
 ```text
 GREEN
-→ Validation passed
+→ Check passed
 
 RED
-→ Investigation required
-
-YELLOW / WARNING
-→ Review required
+→ Action required
 ```
 
-Instead of requiring specialists to manually inspect every calculation, the workbook surfaces abnormal conditions visually.
+![Validation_Control_Panel](screenshots/07_Layer_6_Validation_Control_Panel.png)
 
-This turns the validation workbook into an operational control panel rather than a passive spreadsheet.
+The master-data check is also linked to the missing Campaign / Ad Group detection logic, allowing the workbook to identify whether unresolved mappings still exist before the reporting process continues.
 
 ---
 
-# Multi-Layer Validation Strategy
+## CAD Reconciliation
 
-Validation occurs throughout the workflow rather than only after the final report is generated.
+CAD dashboard data is used as an independent control source for selected reporting checks.
 
-The framework contains three major QA layers.
-
-## 1. Historical Adjust Data Quality
+The workbook compares reporting results against CAD values through Pivot Tables and validation formulas.
 
 ```text
-① Previous Adjust Data
-       vs
-② Current Adjust Data
-
-↓
-
-Meta / X / UAC Missing Data Check
-
-↓
-
-Historical Preservation
+⑤ Revenue Data
+      │
+      ▼
+Reporting Pivot
+      │
+      │ Compare
+      ▼
+③ CAD_Raw_Data
+      │
+      ▼
+Variance / Status Check
 ```
 
-Measures checked:
+![CAD_Reconciliation](screenshots/07_Layer_6_CAD_Reconciliation.png)
+
+Because Adjust and CAD can have different historical windows and source behavior, the objective is not necessarily to force every historical value to match exactly.
+
+Instead, the checks help specialists identify:
+
+- Unexpected differences
+- Missing data
+- Abnormal decreases
+- Incorrect master mappings
+- Stale Pivot Tables
+- Incomplete refreshes
+- Processing errors
+
+---
+
+## Monthly Processing Strategy
+
+Because of the data volume and workbook complexity, each month is maintained as a separate processing workbook.
+
+The complete reporting history can contain **millions of rows across monthly datasets**, while individual source files can already reach hundreds of megabytes.
+
+Combining the full history, complex formulas, Power Query transformations, Pivot Tables, mappings, and validation logic into a single Excel workbook would not be operationally practical.
+
+When a new reporting month is required:
+
+```text
+Existing Monthly Template
+        │
+        ▼
+Duplicate Workbook
+        │
+        ▼
+Update Month
+        │
+        ▼
+Refresh Power Query
+        │
+        ▼
+Dynamic Formulas Extend
+        │
+        ▼
+Refresh All Pivots via VBA
+        │
+        ▼
+Detect Missing Master Data
+        │
+        ▼
+Run Duplicate / CAD / Data Checks
+        │
+        ▼
+Review Validation Status
+        │
+        ▼
+Revenue Data Ready
+```
+
+This design minimizes repetitive manual operations while keeping the transformation and validation logic transparent to reporting specialists.
+
+---
+
+# Layer 7 — Retention Processing
+
+The `⑥ Retention Data` layer follows the same reusable, self-validating design as the Revenue layer. Shared controls—master-data gap detection, dynamic formulas, duplicate checks, VBA refresh controls, and visual QA—are therefore not repeated here.
+
+![Retention_Processing](screenshots/08_Layer_7_Retention_Processing.png)
+
+The key difference is the metric mix:
+
+```text
+④ Processed Adjust Data
+├── Retained Users
+└── Cohort Size
+
+③ CAD_Raw_Data
+├── Evaluated Conversions
+└── SDK Conversions (SDK CV)
+
+           ↓
+
+⑥ Retention Data
+```
+
+Adjust-based cohort measures are evaluated across `Days after Install`. CAD conversion measures remain source-distinct while being incorporated where required for Retention reporting.
+
+![Retention_Processing_2](screenshots/08_Layer_7_Retention_Processing_2.png)
+
+The result is a reusable monthly processing workbook in which specialists mainly review exceptions and validation status rather than rebuilding calculations manually.
+
+---
+
+# Layer 8 — CAD Data and Performance Reference
+
+The framework uses the internal CAD system in **two distinct ways**:
+
+```text
+Internal CAD System
+        │
+        ├──► CAD Raw Data
+        │        │
+        │        ▼
+        │   ③ CAD_Raw_Data
+        │        │
+        │        ▼
+        │   Reporting Metrics
+        │
+        └──► CAD Performance UI
+                 │
+                 ▼
+          Copy Displayed Values
+                 │
+                 ▼
+          Validation / Reconciliation
+```
+
+![Layer_8_CAD_Performance_Reference](screenshots/09_Layer_8_CAD_Performance_Reference.png)
+
+Although both originate from CAD, they serve different purposes in the workflow.
+
+---
+
+## 1. CAD Raw Data — Reporting Data Source
+
+The `③ CAD_Raw_Data` folder contains raw data extracted from the internal CAD system.
+
+This data is used as an **actual reporting data source**, rather than only as a validation reference.
+
+CAD Raw Data supplies conversion metrics such as:
+
+```text
+Evaluated Conversions
+SDK Conversions (SDK CV)
+```
+
+These metrics are used primarily in the `⑥ Retention Data` processing layer.
+
+```text
+③ CAD_Raw_Data
+        │
+        ├── Evaluated Conversions
+        └── SDK Conversions
+                 │
+                 ▼
+          ⑥ Retention Data
+```
+
+These CAD-based conversion metrics are separate from the Adjust-based historical measures:
 
 ```text
 Retained Users
@@ -1030,49 +1060,66 @@ Revenue Total
 Cohort Size
 ```
 
-Purpose:
-
-Prevent previously valid Adjust history from being overwritten by incomplete newer data.
+Therefore, `③ CAD_Raw_Data` is **not involved in the Previous-versus-Current Adjust comparison or the historical fallback logic for Meta, X, and UAC**.
 
 ---
 
-## 2. CAD Metric & Reconciliation Check
+## 2. CAD Performance UI — Validation / Reconciliation Reference
+
+Separately from `③ CAD_Raw_Data`, performance values displayed in the **CAD dashboard UI** are used as an independent operational reference for validation.
+
+During monthly processing, specialists copy the relevant performance values displayed in CAD and paste them into the workbook's validation area.
+
+```text
+CAD Performance UI
+        │
+        ▼
+Copy Displayed Performance Values
+        │
+        ▼
+Paste into Validation Area
+        │
+        ▼
+Compare with Reporting Pivot Results
+        │
+        ▼
+Variance / Status Check
+```
+
+This provides a quick reconciliation control before the monthly workbook is finalized.
+
+The purpose is not to use the CAD UI as another transformation source, but to provide an **independent checkpoint against the performance values visible to reporting users**.
+
+Validation formulas, Pivot Tables, and conditional formatting make discrepancies immediately visible to specialists.
+
+```text
+CAD Performance UI
+        │
+        │
+        │ Compare
+        ▼
+Reporting / Pivot Output
+        │
+        ▼
+Validation Status
+   ┌────┴────┐
+   │         │
+  OK      Review
+```
+
+This separation is important:
 
 ```text
 ③ CAD_Raw_Data
-├── Evaluated Conversions (評価CV)
-└── SDK Conversions (SDK CV)
+→ Reporting Data Source
+→ Evaluated Conversions / SDK CV
 
-↓
-
-Retention / Reporting Processing
-
-↓
-
-Pivot / Formula Checks
+CAD Performance UI
+→ Validation Reference
+→ Reconciliation / QA
 ```
 
-Purpose:
-
-Provide CAD conversion metrics and a separate reference source for checking reporting results.
-
----
-
-## 3. Operational QA
-
-```text
-Power Query Refresh
-Pivot Refresh
-Master Update
-Month / Filter Check
-Duplicate Check
-Conditional Formatting
-Status Indicators
-```
-
-Purpose:
-
-Prevent operational mistakes during recurring report preparation.
+Together, these two uses of CAD provide both the required reporting metrics and an additional operational control before downstream consolidation.
 
 ---
 
@@ -1087,6 +1134,8 @@ After Revenue and Retention monthly workbooks are refreshed and validated, they 
      ↓
 Final Consolidated Workbook
 ```
+
+![Layer_11](screenshots/10_Layer_11.png)
 
 The workbook contains the prepared input required by the downstream reporting automation together with final QA mechanisms.
 
@@ -1218,77 +1267,6 @@ Next Cycle
 
 ---
 
-# Folder-Based Data Flow
-
-```text
-_Master Data
-│
-│ Media / Campaign / Ad Group mapping
-│
-├──────────────────────────────────────────────┐
-│                                              │
-│                                              ▼
-│                                Revenue / Retention Processing
-│
-① Previous Adjust Data ───────┐
-                              │
-② Current Adjust Data ────────┼────► _Missing Data Check
-                              │          Meta / X / UAC
-                              │          4 Adjust measures
-                              │
-                              └──────────────┬───────────────
-                                             ▼
-                                   ④ Processed Adjust Data
-                                             │
-                                  ┌──────────┴──────────┐
-                                  │                     │
-                                  ▼                     ▼
-                           ⑤ Revenue Data       ⑥ Retention Data
-                                                        ▲
-                                                        │
-                                               ③ CAD_Raw_Data
-                                               評価CV / SDK CV
-                                  │                     │
-                                  └──────────┬──────────┘
-                                             ▼
-                                      Validation / QA
-                                             │
-                                             ▼
-                            Final Consolidated Workbook.xlsx
-                                             │
-                                             ▼
-                                   Internal Python Macro
-                                             │
-                                             ▼
-                                  Standardized Reports
-
-
-Next Reporting Cycle:
-
-④ Processed Adjust Data
-          │
-          ▼
-① Previous Adjust Data
-```
-
-The source roles are intentionally separate:
-
-```text
-Adjust Historical Check:
-① Previous Adjust Data
-        +
-② Current Adjust Data
-        ↓
-Retained Users / Revenue / Revenue Total / Cohort Size
-
-CAD:
-③ CAD_Raw_Data
-        ↓
-Evaluated Conversions (評価CV) / SDK Conversions (SDK CV)
-```
-
----
-
 # Data Grain
 
 The Adjust workflow operates primarily around the following dimensions:
@@ -1314,7 +1292,7 @@ Cohort Size
 CAD measures:
 
 ```text
-Evaluated Conversions (評価CV)
+Evaluated Conversions
 SDK Conversions (SDK CV)
 ```
 
@@ -1339,304 +1317,6 @@ Install Cohort
 ```
 
 CAD conversion metrics are incorporated separately rather than being presented as Adjust measures.
-
----
-
-# Handling Large Data Volumes
-
-A major architectural constraint was the size and complexity of the historical reporting data.
-
-The workflow could involve **millions of rows across multiple monthly datasets**, with individual raw CSV files reaching hundreds of megabytes.
-
-In addition to the raw data volume, each reporting workbook contained:
-
-- Power Query transformations
-- Multiple business rules
-- Extensive Excel formulas
-- Master-data mappings
-- Pivot Tables
-- Validation logic
-- Historical-data comparison
-- Revenue / Retention calculations
-
-Loading and processing the complete reporting history in a single Excel workbook was therefore not practical.
-
-```text
-All Historical Data
-        ↓
-Millions of Rows
-        +
-Complex Transformation Logic
-        ↓
-Single Excel Workbook
-        ↓
-Row / Memory / Refresh Constraints
-        ↓
-Slow or Unstable Processing
-        ↓
-Difficult Troubleshooting
-```
-
-The workflow therefore partitions processing by month:
-
-```text
-April
-May
-June
-July
-August
-...
-
-↓
-
-Independent Monthly Processing
-
-↓
-
-Final Consolidation
-```
-
-This provides several advantages:
-
-- Avoids Excel row-limit and memory constraints
-- Reduces refresh scope
-- Improves workbook stability
-- Makes troubleshooting easier
-- Allows historical validation by month
-- Supports reusable monthly templates
-- Reduces operational risk
-
----
-
-# Master-Data-Driven Standardization
-
-Master data separates reporting configuration from transformation logic.
-
-```text
-Raw Media
-Raw Campaign
-Raw Ad Group
-        ↓
-Master Mapping
-        ↓
-Standardized Reporting Dimensions
-```
-
-This allows reporting classifications to be maintained centrally rather than repeatedly embedded into individual reports.
-
-The master-data approach improves:
-
-- Consistency
-- Reusability
-- Maintainability
-- Media categorization
-- Campaign governance
-- Ad Group governance
-
----
-
-# Why Power Query + Excel + Pivot Tables + VBA
-
-The technology choice was based on both the data problem and the people operating the system.
-
-Reporting specialists were already familiar with:
-
-- Excel
-- Pivot Tables
-- Filters
-- Formulas
-- Workbook structures
-- Reporting metrics
-
-Power Query provided a transformation layer that could handle significantly more complex data preparation while remaining accessible through Excel.
-
-Pivot Tables provided transparent reconciliation.
-
-VBA removed repetitive operational risks such as manually refreshing many validation pivots.
-
-```text
-Power Query
-        ↓
-Repeatable Data Transformation
-
-Excel
-        ↓
-Inspectable Intermediate Data
-
-Pivot Tables
-        ↓
-Transparent Reconciliation
-
-VBA
-        ↓
-Operational Automation
-
-Conditional Formatting
-        ↓
-Visual QA
-
-Python
-        ↓
-Standardized Report Generation
-```
-
-This division of responsibility reduced the risk of creating a reporting system that only its original developer could maintain.
-
----
-
-# Maintainability Strategy
-
-The workflow intentionally separates responsibilities:
-
-```text
-Data Extraction
-      ↓
-Historical Preservation
-      ↓
-Master Data
-      ↓
-Monthly Transformation
-      ↓
-Revenue / Retention Processing
-      ↓
-Independent Reconciliation
-      ↓
-Operational QA
-      ↓
-Consolidation
-      ↓
-Report Generation
-```
-
-When a problem occurs, specialists can identify the affected layer instead of troubleshooting one large black-box automation.
-
-For example:
-
-```text
-Missing Campaign Mapping
-        ↓
-Check Master Data
-
-Historical Detail Disappears
-        ↓
-Check Missing Data Logic
-
-Unexpected Metric Difference
-        ↓
-Check CAD Reconciliation
-
-Validation Shows Old Values
-        ↓
-Refresh Pivot Tables
-
-Incorrect Final Input
-        ↓
-Check Revenue / Retention Consolidation
-```
-
----
-
-# Operational Scalability
-
-The architecture was designed for repeated reporting cycles without requiring the process to be redesigned.
-
-For a new month:
-
-```text
-Duplicate Monthly Template
-        ↓
-Update Month Filter
-        ↓
-Refresh Power Query
-        ↓
-Refresh Pivot Tables
-        ↓
-Run Validation
-        ↓
-Include in Consolidation
-```
-
-For a new campaign or Ad Group:
-
-```text
-Update Master Data
-        ↓
-Refresh
-        ↓
-Existing Logic Reused
-```
-
-For the next reporting cycle:
-
-```text
-Current Processed Data
-        ↓
-Becomes Previous Data
-        ↓
-Compare with New Current Data
-        ↓
-Existing Historical Logic Reused
-```
-
----
-
-# Design Philosophy
-
-The framework follows a consistent architecture:
-
-```text
-Source Data
-
-↓
-
-Transformation
-
-↓
-
-Master Data
-
-↓
-
-Historical Preservation
-
-↓
-
-Revenue / Retention Processing
-
-↓
-
-Independent Reconciliation
-
-↓
-
-Operational Validation
-
-↓
-
-Standardized Input
-
-↓
-
-Automation
-
-↓
-
-Report
-```
-
-The objective was not simply to automate Excel operations.
-
-The objective was to create a reporting system where:
-
-- Historical data remains reliable.
-- The latest source does not automatically overwrite better historical data.
-- Business mappings are centralized.
-- Intermediate data remains transparent.
-- Large datasets can be processed in manageable partitions.
-- Errors are detected before report generation.
-- Reporting specialists can operate and troubleshoot the workflow.
-- Python receives clean and validated input.
-- The system can continue operating without depending on its original developer.
 
 ---
 
@@ -1685,9 +1365,6 @@ This project demonstrates practical experience in:
 - Data Reconciliation
 - Master Data Management
 - Historical Data Preservation
-- Cohort Analysis
-- Retention Analysis
-- Revenue Analysis
 - Large Dataset Processing
 - Reporting Standardization
 - Process Optimization
@@ -1745,7 +1422,7 @@ Adjust
 └── Cohort Size
 
 CAD
-├── Evaluated Conversions (評価CV)
+├── Evaluated Conversions
 └── SDK Conversions (SDK CV)
 
 Python
@@ -1773,22 +1450,7 @@ multi-brand-reporting-automation/
 ├── README.md
 │
 ├── screenshots/
-│   ├── 01_folder_structure.png
-│   ├── 02_missing_data_check.png
-│   ├── 03_previous_current_comparison.png
-│   ├── 04_processed_adjust_data.png
-│   ├── 05_master_data.png
-│   ├── 06_revenue_processing.png
-│   ├── 07_retention_processing.png
-│   ├── 08_cad_data.png
-│   ├── 09_validation_checks.png
-│   ├── 10_vba_pivot_refresh.png
-│   ├── 11_conditional_formatting.png
-│   └── 12_final_consolidated_workbook.png
-│
-└── sample-data/
-    ├── dummy_adjust_data.csv
-    └── dummy_cad_data.csv
+
 ```
 
 ---
@@ -1804,35 +1466,3 @@ Any sample data used in this portfolio is synthetic or anonymized.
 The portfolio focuses on the **reporting architecture, historical-data preservation strategy, transformation logic, validation design, and operational maintainability** rather than reproducing the original production environment.
 
 ---
-
-# Notes
-
-This project demonstrates how a complex reporting workflow can be automated without turning the operational process into a black box.
-
-The solution combines:
-
-```text
-Power Query
-+
-Excel
-+
-Pivot Tables
-+
-VBA
-+
-Master Data
-+
-Historical Data Preservation
-+
-Data Reconciliation
-+
-Python Automation
-```
-
-while keeping the recurring workflow understandable for reporting specialists.
-
-A key architectural principle is that the **newest data is not automatically considered the best historical data**.
-
-Instead, the framework preserves the **latest valid version** of historical information and carries that validated dataset forward into the next reporting cycle.
-
-This keeps historical Adjust data reliable while preserving clear source ownership: Adjust supplies Retained Users, Revenue, Revenue Total, and Cohort Size, while CAD supplies Evaluated Conversions (評価CV) and SDK Conversions (SDK CV).
